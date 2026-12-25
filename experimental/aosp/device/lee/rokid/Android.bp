@@ -1,0 +1,7 @@
+android_app_import {
+    name: "LeeOSHome",
+    apk: "assets/LeeOS.apk",
+    presigned: true,
+    product_specific: true,
+    dex_preopt: { enabled: false },
+}

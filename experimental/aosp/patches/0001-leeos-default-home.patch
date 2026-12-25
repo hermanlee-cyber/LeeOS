@@ -1,0 +1,17 @@
+--- a/PermissionController/src/com/android/permissioncontroller/role/model/HomeRoleBehavior.java
++++ b/PermissionController/src/com/android/permissioncontroller/role/model/HomeRoleBehavior.java
+@@ -86,6 +86,14 @@
+             // later, and user cannot see the fallback home in the UI anyway.
+             if (isSettingsApplication(resolveInfo.activityInfo.applicationInfo, context)) {
+                 continue;
++            }
++            // LeeOS product default. Only a preloaded, system-qualified HOME activity
++            // is selected here; existing user-selected role holders remain untouched.
++            if ("com.lee.rokidos".equals(resolveInfo.activityInfo.packageName)
++                    && "com.lee.rokidos.HomeActivity".equals(resolveInfo.activityInfo.name)
++                    && (resolveInfo.activityInfo.applicationInfo.flags
++                            & ApplicationInfo.FLAG_SYSTEM) != 0) {
++                return resolveInfo.activityInfo.packageName;
+             }
+             if (resolveInfo.priority > priority) {
+                 packageName = resolveInfo.activityInfo.packageName;

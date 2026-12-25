@@ -1,0 +1,2 @@
+PRODUCT_MAKEFILES := $(LOCAL_DIR)/leeos_arm64.mk
+COMMON_LUNCH_CHOICES := leeos_arm64-user
