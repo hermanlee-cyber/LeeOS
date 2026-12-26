@@ -15,6 +15,6 @@ javac -source 8 -target 8 -encoding UTF-8 -proc:none -bootclasspath "$PLATFORM:$
 jar cf out/classes.jar -C out/classes .
 d8 --min-api 26 --lib "$PLATFORM" --output out/dex out/classes.jar out/zxing.jar
 (cd out/dex; zip -q ../unsigned.apk classes.dex)
-zipalign -f 4 out/unsigned.apk out/LeeOS-v0.4.44-unsigned.apk
-zipalign -c 4 out/LeeOS-v0.4.44-unsigned.apk
-aapt2 dump badging out/LeeOS-v0.4.44-unsigned.apk | grep '^package:'
+zipalign -f 4 out/unsigned.apk out/LeeOS-v0.4.58-unsigned.apk
+zipalign -c 4 out/LeeOS-v0.4.58-unsigned.apk
+aapt2 dump badging out/LeeOS-v0.4.58-unsigned.apk | grep '^package:'

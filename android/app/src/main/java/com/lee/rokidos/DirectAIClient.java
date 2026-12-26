@@ -73,7 +73,7 @@ final class DirectAIClient {
     }
     private JSONObject call(String host,String path,JSONObject body,String bearer,int timeout)throws Exception{
         boolean allowed=false;for(String h:HOSTS)if(h.equals(host))allowed=true;
-        if(!allowed||!(path.matches("/v1/hud/(grant|subscribe|events|ack)")||("/health".equals(path)||"/pair".equals(path)||"/chat".equals(path)||"/voice".equals(path))))throw new IOException("unknown endpoint");
+        if(!allowed||!(path.matches("/v1/hud/(grant|subscribe|events|ack|wait)")||("/health".equals(path)||"/pair".equals(path)||"/chat".equals(path)||"/voice".equals(path))))throw new IOException("unknown endpoint");
         HttpsURLConnection conn=(HttpsURLConnection)new URL("https://"+host+":8766"+path).openConnection();
         conn.setSSLSocketFactory(tls); // default hostname/IP SAN verification remains enabled
         conn.setInstanceFollowRedirects(false);conn.setConnectTimeout(2500);conn.setReadTimeout(timeout);
@@ -118,12 +118,18 @@ final class DirectAIClient {
         }catch(Exception e){callback.finish(false,"找不到私人 Mac 或憑證不符。請檢查 Wi-Fi／眼鏡 VPN。");}});
     }
     private String hudHost,hudGrant;
+    private boolean hudWaitUnsupported;
+    private volatile boolean hudUsingWait;
+    boolean hudUsesWait(){return hudUsingWait;}
     synchronized JSONObject hud(String op,JSONObject data)throws Exception{
-        if(!selected()||!op.matches("subscribe|events|ack"))throw new IOException("unavailable");
+        if(!selected()||!op.matches("subscribe|events|ack|wait"))throw new IOException("unavailable");
         try{
-            if(hudGrant==null){hudHost=reachable();hudGrant=call(hudHost,"/v1/hud/grant",new JSONObject(),token(),5000).getString("grant");}
+            if(hudGrant==null){hudHost=reachable();hudWaitUnsupported=false;hudGrant=call(hudHost,"/v1/hud/grant",new JSONObject(),token(),5000).getString("grant");}
             data.put("conversation_id","max-local").put("subscriber_id","eye");
-            JSONObject result=call(hudHost,"/v1/hud/"+op,data,hudGrant,6500);
+            String route="wait".equals(op)&&hudWaitUnsupported?"events":op;
+            JSONObject result=call(hudHost,"/v1/hud/"+route,data,hudGrant,"wait".equals(route)?30000:6500);
+            if("wait".equals(route)&&result.optInt("_http")==404){hudWaitUnsupported=true;route="events";result=call(hudHost,"/v1/hud/events",data,hudGrant,6500);}
+            if("wait".equals(op))hudUsingWait="wait".equals(route)&&result.optInt("_http")==200;
             if(result.optInt("_http")!=200)throw new IOException("HUD offline");return result;
         }catch(Exception e){hudGrant=null;throw e;}
     }
@@ -147,12 +153,13 @@ final class DirectAIClient {
                 String host=reachable();String bearer=token();
                 if(!stillPending.getAsBoolean())return;
                 JSONObject body=new JSONObject().put("id",id).put("assistant",assistant()).put("followHud",true);String path;
-                if(audio!=null){body.put("audio",Base64.encodeToString(audio,Base64.NO_WRAP)).put("sha256",sha);path="/voice";}
+                if(audio!=null){body.put("audio",Base64.encodeToString(audio,Base64.NO_WRAP)).put("sha256",sha).put("slackOnly",true).put("followHud",false);path="/voice";}
                 else{body.put("prompt",question);path="/chat";}
                 if(!stillPending.getAsBoolean())return;
                 JSONObject result=call(host,path,body,bearer,155000);
                 boolean ok=result.optInt("_http")==200;
                 String reply=ok?result.optString("answer"):result.optString("error","AI 未回覆");
+                if(ok&&"__LEE_MAX_SENT_SLACK__".equals(reply)&&!(audio!=null&&result.optBoolean("submitted")&&"max-relay-submitted".equals(result.optString("provider")))){ok=false;reply="中繼回執格式錯誤";}
                 if(reply.isEmpty()){ok=false;reply="AI 沒有回覆文字";}
                 if(!question.startsWith("__LEE_DOT_PULL__:")&&stillPending.getAsBoolean())
                     followId=ok&&"max-relay".equals(result.optString("provider"))?id:"";

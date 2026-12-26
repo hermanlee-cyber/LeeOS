@@ -22,3 +22,31 @@ def answer(request:dict, backend:Callable[[str],str]|None=None)->dict:
     text=backend(prompt)
     if not isinstance(text,str) or not text.strip():raise ValueError("empty reply")
     return {"id":ident,"answer":text,"provider":"hermes","model":"configured"}
+
+
+def submit_slack_voice(request: dict, transcribe: Callable[[bytes],str],
+                       submit: Callable[[str],bool]) -> dict:
+    """Reference submit-only contract. Call only after transport authentication.
+    submit must confirm the configured local send action was issued, not a reply.
+    No real backend is provided. Test backends must be explicit.
+    HTTP status is assigned by the caller; errors must not map to success.
+    """
+    import base64, hashlib, hmac
+    if not isinstance(request,dict) or request.get("slackOnly") is not True:
+        raise ValueError("submit-only voice required")
+    ident=request.get("id")
+    if not isinstance(ident,str):raise ValueError("id missing")
+    uuid.UUID(ident)
+    raw=request.get("audio"); digest=request.get("sha256")
+    if not isinstance(raw,str) or len(raw)>132000 or not isinstance(digest,str):
+        raise ValueError("invalid recording")
+    audio=base64.b64decode(raw,validate=True)
+    if not 1024<=len(audio)<=96*1024 or not hmac.compare_digest(hashlib.sha256(audio).hexdigest(),digest):
+        raise ValueError("invalid recording")
+    text=transcribe(audio)
+    if not isinstance(text,str) or not 1<=len(text.strip())<=500:
+        raise ValueError("transcription failed")
+    if submit(text.strip()) is not True:
+        raise RuntimeError("send action not issued")
+    return {"answer":"__LEE_MAX_SENT_SLACK__","provider":"max-relay-submitted",
+            "model":"Max","submitted":True}

@@ -1,4 +1,4 @@
-<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="com.lee.rokidos" android:versionCode="47" android:versionName="0.4.44">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="com.lee.rokidos" android:versionCode="61" android:versionName="0.4.58-slack-sleep">
     <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="31"/>
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE"/>
     <uses-permission android:name="android.permission.ACCESS_WIFI_STATE"/>
@@ -18,9 +18,13 @@
         <intent><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LEANBACK_LAUNCHER"/></intent>
         <package android:name="com.lee.rokidtest"/>
         <package android:name="com.rokid.os.sprite.launcher"/>
+        <package android:name="com.rokid.os.sprite.assistserver"/>
         <intent><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.HOME"/></intent>
     </queries>
-    <application android:label="LeeOS" android:theme="@style/AppTheme" android:allowBackup="false" android:debuggable="false">
+    <application android:label="LeeOS MAX" android:theme="@style/AppTheme" android:allowBackup="false" android:debuggable="false">
+      <receiver android:name=".StockBootReceiver" android:exported="false">
+        <intent-filter><action android:name="android.intent.action.BOOT_COMPLETED"/></intent-filter>
+      </receiver>
       <service android:name=".StockPhotoSyncService" android:exported="false" android:foregroundServiceType="dataSync"/>
       <service android:name=".MaxHudService" android:exported="false" android:foregroundServiceType="dataSync"/>
       <service android:name=".WifiKeepAliveService" android:exported="false" android:foregroundServiceType="dataSync"/>
@@ -28,9 +32,14 @@
         <meta-data android:name="android.app.device_admin" android:resource="@xml/lock_admin"/>
         <intent-filter><action android:name="android.app.action.DEVICE_ADMIN_ENABLED"/></intent-filter>
       </receiver>
+      <service android:name=".LockActionService" android:exported="true"
+          android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE" android:label="LeeOS 雙擊熄屏">
+          <intent-filter><action android:name="android.accessibilityservice.AccessibilityService"/></intent-filter>
+          <meta-data android:name="android.accessibilityservice" android:resource="@xml/lock_action_service"/>
+      </service>
       <activity android:name=".HomeActivity" android:exported="true" android:screenOrientation="portrait" android:configChanges="orientation|screenSize|keyboardHidden" android:launchMode="singleTask">
         <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
-        <intent-filter android:priority="1000"><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.HOME"/><category android:name="android.intent.category.DEFAULT"/></intent-filter>
+        <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.HOME"/><category android:name="android.intent.category.DEFAULT"/></intent-filter>
       </activity>
     </application>
 </manifest>

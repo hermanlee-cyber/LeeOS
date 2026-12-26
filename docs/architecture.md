@@ -1,30 +1,12 @@
 # 架構及開發觀察
-```mermaid
-flowchart LR
-  user["眼鏡：雙指或長按"] --> aiui["AIUI 快捷"]
-  user --> native["LeeOS APK"]
-  aiui -->|"HTTPS 9445"| shortcut["語音轉錄 / 一次性交棒"]
-  native -->|"TLS 8766"| gateway["私人 AI gateway"]
-  shortcut --> gateway
-  shortcut -->|"短效交棒 / 回前景才聆聽"| native
-  gateway --> hermes["Hermes 個人 Agent"]
-  hermes --> hud["通知事件佇列 / ACK"]
-  hud --> native
-  camera["原廠相機"] --> media["MediaStore：待確認來源"]
-  media -->|"啟用後新 JPEG / TLS 9444"| photo["Mac 原檔收件 / SHA256"]
-  photo --> photos["Apple Photos / iCloud"]
-  photos --> phone["iPhone"]
-```
-注意：圖中的 Hermes → 通知是目標介面。正式 Max 回覆事件來源仍沒有可驗證的官方訂閱；現場私人對話來源不包含於此 repository。合成規格與實作不代表已證實跨裝置完整同步。
- 
-## 目前驗證邊界
-- AOSP + 原廠 vendor 驅動：探索過獨立 DSU，但硬體相容性不完整；可切換的原廠首頁 + LeeOS APK 更實用。
-- 已使用 Wi-Fi/Tailscale 私人加密連線與本機語音轉錄；過去測到過 20–30 秒延遲，提前交棒可以改善等待畫面，不代表模型回覆變快。
-- 使用原廠相機的畫質優先。只從已確認相機來源的新照片同步，禁止回放相簿或讀取其他 App 資料。
-- AIUI 原廠宿主可能保持在前景，造成快捷離開後殘留畫面。眼鏡接到 Mac 後的實測才能確認是否能交棒。
-- 應保持原廠資料、配對、相機與 Siri；一般更新只用 APK，不刷機、不刪資料。
- 
-## 討論優先順序
-1. 官方的 native launch / deep link 或真正前景 handoff。
-2. 經授權的低延遲、可恢復事件來源。
-3. 原廠照片公開儲存與原圖快傳；電力、休眠、斷線的平衡。
+
+眼鏡語音 → LeeOS APK → 私人 TLS (8766) → Mac 語音轉錄／中繼 → 個人 AI / Hermes → Slack 私訊 → iPhone 通知 → Rokid 原廠通知。
+Mac 中繼另向 LeeOS 傳回送出 ACK，眼鏡確認後熄屏。
+
+原廠相機 → MediaStore 已核對來源 → 私人 TLS (9444) → Mac 收件／SHA-256 → Apple Photos／iCloud。
+
+- v0.4.58 現場採用 Slack 通知，不再等待或讀取 MAX 回覆來控制聆聽畫面。參考 adapter 只展示送出 ACK 合約，不含實際私人助理、帳號、操作腳本或憑證。
+- AIUI shortcut 及 HUD 事件規格仍作為獨立研究選項，並非目前日常回覆的必要元件。沒有已驗證通用 Max 訂閱 API；Slack 原廠通知長度也有限。
+- 維持原廠 HOME 與硬體服務；LeeOS 以獨立 APK 啟動。AOSP/DSU 凍結，避免為通知或拍攝破壞原廠 HAL。
+- 已驗證 JPEG/MP4 原檔同步、SHA-256 去重及相簿匯入。私人網路中斷時保留原圖在裝置；復線後補送。未授權舊相簿不會整批上傳。
+- 專用 VPN 與媒體服務需背景存活；電池最佳化例外不是永久不斷線的保證，網路復原仍是後續議題。

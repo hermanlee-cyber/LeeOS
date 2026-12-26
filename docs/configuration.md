@@ -8,3 +8,10 @@
 - `StockPhotoScope.java` 的原廠 owner/path 初始為空，請先用自有眼鏡的一張明確測試照片核對 MediaStore metadata；不要填寬鬆的通配路徑。不能讀取原廠私有儲存時保留官方匯入路徑。
 - AIUI `window.close()` 只能請求關閉自身 Agent。不能以任意 Shell/ADB 指令代替受支援的應用切換。真正是否恢復原廠宿主前景需實機測試。
 - Hermes reference adapter 預設合成，實際個人電腦操作保持本人授權與重要操作確認。正式 MAX 回覆事件來源尚無可驗證的通用接口。
+
+
+## v0.4.58 部署與背景同步
+- 使用者手動設定 Tailscale 永久連線，保留一般網路（不要開啟封鎖沒有 VPN 的連線）；針對 LeeOS 與 Tailscale 解除電池最佳化。勿改原廠硬體服務。此設定可能增加耗電，可從 Android VPN 與電池設定撤回。
+- 語音錄音完成後送出 ACK 才能退出及熄屏。需本人開啟 LeeOS 熄屏服務，未授權時只回首頁，不開啟其他權限。不在背景或其他 App 前景強制鎖屏。
+- 原廠照片預設停用；只有核對 MediaStore 的 owner/path 後才填入實際來源。影片具有獨立開關，包含明確授權的最近一段與後續新影片。JPEG 32 MiB、MP4 512 MiB，保留原檔，不刪除來源。
+- 私有 Mac 中繼與 Slack 連線需本人另行配置。參考 adapter 的 submit-only 回執只代表已執行送出動作；Slack 回覆才表示個人助理已應答。舊 HUD /v1/hud 路徑不在此部署中。不可直接將原始生產資料或憑證上傳到此 repo。

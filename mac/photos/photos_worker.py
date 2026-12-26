@@ -14,7 +14,7 @@ def app_runner(cmd,**kw):
             data=output.read_text(errors='replace').strip() if output.exists() else ''
             if data=='Photos saved':return types.SimpleNamespace(returncode=0)
             if data=='Add-only authorization required':return types.SimpleNamespace(returncode=3)
-            if data=='Not a verified real inbox JPEG':return types.SimpleNamespace(returncode=2)
+            if data in ('Not a verified real inbox JPEG','Not a verified real inbox media file'):return types.SimpleNamespace(returncode=2)
             if data=='Photos import uncertain/failure; keep original':return types.SimpleNamespace(returncode=4)
             if r.returncode and not data:raise OSError('app launch failed')
             time.sleep(0.25)
@@ -26,9 +26,9 @@ def cycle(p,helper,runner=subprocess.run,box=None):
     c.execute("CREATE TABLE IF NOT EXISTS imports (id TEXT PRIMARY KEY, digest TEXT NOT NULL, state TEXT NOT NULL)");c.commit()
     counts={'imported':0,'pending_review':0,'authorization_required':0}
     try:
-        for f in sorted(box.glob('*.jpg')):
+        for f in sorted([*box.glob('*.jpg'),*box.glob('*.mp4')]):
             if f.is_symlink() or not f.is_file() or not ID.fullmatch(f.stem):continue
-            digest=hashlib.sha256(f.read_bytes()).hexdigest()
+            with f.open('rb') as media: digest=hashlib.file_digest(media,'sha256').hexdigest()
             # Claim before Photos side-effect. A crash after claim is flagged for review, not retried blindly.
             c.execute('BEGIN IMMEDIATE')
             old=c.execute('SELECT digest,state FROM imports WHERE id=?',(f.stem,)).fetchone()

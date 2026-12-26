@@ -1,4 +1,7 @@
-import unittest,unittest.mock,voice_entry as v
+import unittest,unittest.mock
+# Synthetic policy tests only: never load a real owner CA or perform network I/O.
+with unittest.mock.patch("ssl.create_default_context"):
+ import voice_entry as v
 class Test(unittest.TestCase):
  def setUp(self):
   v.handoff_expires=0

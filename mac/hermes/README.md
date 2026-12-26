@@ -8,3 +8,13 @@
 
 - `speech_transcribe.py` 是從現行 Hermes 端中繼抽出的本機語音轉錄純程式邏輯（已移除機器專屬位置）；模型與 FFmpeg／Whisper 執行檔由協作者自己設定。
 - 官方 Hermes：<https://hermes-agent.nousresearch.com/>。請依當前官方文件設定各自的 provider 與專用 profile。
+
+
+## 目前使用的送出即結束模式
+私有 gateway 收到經驗證的語音 POST /voice，slackOnly=true 且 followHud=false。
+本機轉錄後交由本人配置的 provider 執行一次送出；只在已成功執行送出動作時回傳 HTTP 200：
+
+    {"answer":"__LEE_MAX_SENT_SLACK__","provider":"max-relay-submitted","model":"Max","submitted":true}
+
+ACK 不保證 AI 已回答；後續答案由本人設定的 Slack 私訊（及眼鏡原廠通知）傳遞。
+失敗不得偽造 ACK，也不自動重發已可能送出的問題。保留請求 UUID、驗證 TLS / bearer、控制重複提交。明確「問 Hermes」及文字詢問可維持原有回答路徑。正式的 Max 回覆 API 未確認存在；本 repo 只有安全的 provider callback reference，預設不連真正助理。

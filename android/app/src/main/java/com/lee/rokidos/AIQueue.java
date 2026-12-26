@@ -11,7 +11,8 @@ final class AIQueue {
     private static long lastPoll=0;private static String dotReply="";
     private static Runnable listener;
     private static DirectAIClient direct;
-    private static boolean directPending=false;
+    private static boolean directPending=false,slackSubmitted=false;
+    static synchronized boolean takeSlackSubmitted(){boolean x=slackSubmitted;slackSubmitted=false;return x;}
     static synchronized void configure(android.content.Context app){if(direct==null)try{direct=new DirectAIClient(app);}catch(Exception ignored){}}
     static synchronized DirectAIClient direct(){return direct;}
     static synchronized boolean maxMode(){return direct!=null&&"max".equals(direct.assistant());}
@@ -45,7 +46,7 @@ final class AIQueue {
 
     static synchronized boolean submit(String question){
         question=question.trim();if(question.isEmpty()||question.length()>500||!id.isEmpty()||!canAsk())return false;
-        clearParts();id=UUID.randomUUID().toString();prompt=question;kind="text";answer="";
+        clearParts();slackSubmitted=false;id=UUID.randomUUID().toString();prompt=question;kind="text";answer="";
         directPending=direct!=null&&direct.selected();
         if(directPending){String request=id;resultStatus="正在連線私人 Wi-Fi AI";direct.ask(request,question,null,"",()->directStillPending(request),(ok,reply)->directResult(request,ok,reply));}
         else{resultStatus="等待 iPhone 轉送問題";BlePhotoService.signalNewPhoto();}return true;
@@ -60,7 +61,7 @@ final class AIQueue {
         if(!id.isEmpty()||file==null||!canAsk())return false;
         try{byte[] bytes=readAudio(file);discardAudio();audio=file;audioSize=bytes.length;audioSha=PhotoJournal.hex(MessageDigest.getInstance("SHA-256").digest(bytes));}
         catch(Exception e){file.delete();return false;}
-        clearParts();id=UUID.randomUUID().toString();prompt="";kind="voice_blob";answer="";
+        clearParts();slackSubmitted=false;id=UUID.randomUUID().toString();prompt="";kind="voice_blob";answer="";
         directPending=direct!=null&&direct.selected();
         if(directPending){
             String request=id;String sha=audioSha;resultStatus="錄音完成，傳送私人 Wi-Fi AI";
@@ -85,7 +86,7 @@ final class AIQueue {
     }
     static synchronized boolean result(String requestId,String text,String ok){
         if(directPending||id.isEmpty()||!id.equals(requestId)||text==null||text.trim().isEmpty()||text.getBytes(StandardCharsets.UTF_8).length>6500||!("1".equals(ok)||"0".equals(ok)))return false;
-        discardAudio();clearParts();if("dot_caption".equals(kind)){dotReply=text;}else{answer=text;resultStatus="1".equals(ok)?"AI 已回覆":"AI 未完成";}id="";prompt="";kind="text";lastPoll=SystemClock.elapsedRealtime();if(listener!=null)listener.run();return true;
+        discardAudio();clearParts();if("voice_blob".equals(kind)&&"1".equals(ok)&&"__LEE_MAX_SENT_SLACK__".equals(text)){slackSubmitted=true;answer="";resultStatus="已送出 · 回覆請看 Slack";}else if("dot_caption".equals(kind)){dotReply=text;}else{answer=text;resultStatus="1".equals(ok)?"AI 已回覆":"AI 未完成";}id="";prompt="";kind="text";lastPoll=SystemClock.elapsedRealtime();if(listener!=null)listener.run();return true;
     }
     static synchronized boolean resultPart(String id,String piece,String ok,int part,int total){
         if(directPending||!AIQueue.id.equals(id)||id.isEmpty()||piece==null||piece.getBytes(StandardCharsets.UTF_8).length>425||total<1||total>20||part<0||part>=total||!("1".equals(ok)||"0".equals(ok)))return false;

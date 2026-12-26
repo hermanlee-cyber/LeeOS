@@ -1,21 +1,22 @@
 # LeeOS — Rokid Glasses 個人 AI 助理（協作研究版）
 目標：保留原廠眼鏡相機、藍牙耳機、Siri 的體驗，加入可獨立呼叫個人 AI 助理、低延遲語音輸入、眼鏡下方 HUD 回覆和相片原檔同步。這是使用者自製的研究專案，不是 Rokid 或任何 AI 服務的官方軟體。
 
-## 目前狀況（v0.4.44 原始碼候選）
-- 保留原廠 Android 12 系統與硬體服務，LeeOS 為可切換的 APK 首頁，而非永久替換韌體。
-- 先前真機使用 LeeOS 語音提問、中繼回覆；原廠首頁／LeeOS 切換已成功。
-- 已完成候選編譯：首頁橫式下移、MAX 回覆四行翻頁、自製相機／藍牙／iPhone 通知移除、AIUI 交棒給原生聆聽。
-- 原廠相機自動傳原圖的 v0.4.44 尚未安裝；相機來源 owner/path 必須實機確認，預設關閉。交棒也需實機驗證：原廠 AI 外層畫面若不釋放前景，不能直接啟動聆聽。
-- 完整自製 AOSP/DSU 路線為早期探索，原廠硬體 HAL 相容性仍是限制。請勿直接刷入未知映像。
+## 目前狀況（v0.4.58，2026-12-26）
+- 原廠 Android 12、硬體服務、原廠首頁維持；LeeOS 作為獨立 APK 入口，避免將 HOME 角色強制改成 LeeOS。
+- 真機語音：本機錄音 → 私人 TLS → Mac 語音轉錄 → 個人助理。送出動作完成即回首頁並使用本人啟用的熄屏服務；不等待助理回覆。實測一次送出回執約 3.2 秒，非 AI 完整回答時間。
+- 回覆改由個人 Slack 私訊與原廠 iPhone／眼鏡通知承接；不再使用舊 Mac HUD 字幕推播。Slack 長訊息需分段，原廠 HUD 會截斷。此處沒有官方 Max API 或公開回覆訂閱。
+- 原廠 JPEG 和 MP4 可自動同步至 Mac、匯入 Apple Photos／iCloud；真機照片與影片的原檔 SHA-256 皆已驗證一致，影片上限 512 MiB。公開版仍需自行核對來源、配對與權限，預設關閉。
+- Android 常駐 VPN（不封鎖非 VPN 流量）及兩個 App 的電池最佳化例外改善休眠掉線；已確認熄屏期間補傳成功，長時間穩定性仍須觀察。
+- AIUI 快捷與 AOSP/DSU 為保留的研究路線；原廠 AI 宿主不保證可直接交棒 APK，純 AOSP 的硬體 HAL 相容性未解決。
 
 ## 專案結構
 | 目錄 | 用途 |
 |---|---|
-| `android/` | 最新候選 LeeOS APK Java、AndroidManifest、資源、單元測試、建置腳本 |
+| `android/` | v0.4.58 LeeOS APK Java、AndroidManifest、資源、單元測試、建置腳本 |
 | `aiui/` | Rokid AIUI 快捷的 Ink/JS 原始碼；同原專案邏輯，匿名化位址 |
 | `mac/shortcut/` | HTTPS 快捷中繼、語音轉錄與一次性接力、macOS Keychain helper 原始碼 |
 | `mac/hermes/` | Hermes 端對接說明及獨立 reference adapter（mock 預設） |
-| `mac/photos/` | Wi-Fi/Tailscale 原檔接收、照片雜湊驗證、Apple Photos 匯入 helper、合成測試 |
+| `mac/photos/` | Wi-Fi/Tailscale 原檔接收、照片／影片雜湊驗證、Apple Photos 匯入 helper、合成測試 |
 | `protocol/` | HUD 通知介面規格、合成事件服務與 ACK 重播測試 |
 | `experimental/aosp/` | 早期 AOSP 產品層與 patch，僅供研究，不是可刷映像 |
 | `docs/` | 架構、目前阻礙與討論議題 |
@@ -42,5 +43,5 @@ bash build-mac.sh
 
 ## 協作版本驗證
 - 匿名化版本的 Android APK 建置通過（SDK 35）；未裝入眼鏡。
-- 12 項離線 Python 測試通過（快捷、Hermes 參考 adapter、相片接收／匯入、HUD mock）。
+- 19 項離線 Python 測試通過，涵蓋快捷、Hermes 送出回執、照片／影片接收與匯入、HUD mock；原圖來源 Java 測試通過。
 - 來源碼已過檢查，排除私人憑證／位址、原廠映像及二進位產物。

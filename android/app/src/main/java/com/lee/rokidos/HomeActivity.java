@@ -156,6 +156,7 @@ public final class HomeActivity extends Activity {
     private TextView clock,status,footer;
     private String page="home";
     private boolean active;
+    boolean stockUiActive(){return active;}
     // Keep the HUD visible only for a question made on this screen, with a bounded deadline.
     private final MaxFollow maxFollow=new MaxFollow();
     private void refreshMaxFollow(){
@@ -172,7 +173,7 @@ public final class HomeActivity extends Activity {
     }
     private static final long HUD_VISIBLE_MS=8000L;
     private long aiWaitUntil=0,aiReadUntil=0;
-    private final Runnable hideHUD=()->{if("aiResult".equals(page)){hudAnswer.setVisibility(View.INVISIBLE);footer.setVisibility(View.INVISIBLE);aiReadUntil=0;refreshDisplayPolicy();}};
+    private final Runnable hideHUD=()->{if("aiResult".equals(page)){hudAnswer.setVisibility(View.INVISIBLE);footer.setVisibility(View.INVISIBLE);aiReadUntil=0;refreshDisplayPolicy();finish();}};
     private void scheduleHUDHide(){ui.removeCallbacks(hideHUD);ui.postDelayed(hideHUD,HUD_VISIBLE_MS);}
     private final Runnable answerArrival=()->ui.post(this::onAIAnswerArrived);
     private void refreshDisplayPolicy(){
@@ -184,7 +185,19 @@ public final class HomeActivity extends Activity {
         else getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
     }
     private void markQuestion(){aiWaitUntil=SystemClock.elapsedRealtime()+180000;refreshDisplayPolicy();}
+    // Only an authenticated local send receipt for the current voice question may sleep.
+    // Never lock over another app, after the user left, or on a failed send.
+    private boolean completeSlackSubmit(){
+        if(!AIQueue.takeSlackSubmitted())return false;
+        if(!"ai".equals(page))return true;
+        boolean maySleep=active&&hasWindowFocus()&&power().isInteractive()&&!AIQueue.hasPending();
+        showHome();
+        if(maySleep&&LockActionService.ready())sleepHome();
+        else if(maySleep)footer.setText("已送出 · 熄屏服務未開啟");
+        return true;
+    }
     private void onAIAnswerArrived(){
+        if(completeSlackSubmit())return;
         if(!"ai".equals(page)||aiWaitUntil<=SystemClock.elapsedRealtime())return;
         if(!active){
             // A screen timeout may have paused the Activity. Wake only this pending owner question;
@@ -221,7 +234,7 @@ public final class HomeActivity extends Activity {
         registerReceiver(maxScreen,new android.content.IntentFilter(Intent.ACTION_SCREEN_OFF));
         setContentView(root);
         brightness=getPreferences(MODE_PRIVATE).getInt("hudBrightness",-1);
-        applyBrightness();AIQueue.configure(this);AIQueue.listen(answerArrival);showHome();
+        applyBrightness();AIQueue.configure(this);AIQueue.listen(answerArrival);showHome();StockShortcut.publish(this);if(StockShortcut.isOpen(getIntent()))showAI();
     }
     private int dp(float s){return Math.round(getResources().getDisplayMetrics().density*s);}
     private TextView label(String s,int sp,boolean bold,int color){TextView t=new TextView(this);t.setText(s);t.setTextColor(color);t.setTextSize(sp);t.setGravity(Gravity.CENTER_VERTICAL);if(bold)t.setTypeface(Typeface.DEFAULT,Typeface.BOLD);t.setIncludeFontPadding(false);t.setPadding(0,dp(3),0,dp(3));return t;}
@@ -254,9 +267,16 @@ public final class HomeActivity extends Activity {
     private void info(String s){TextView t=label(s,13,false,INK);t.setPadding(dp(4),dp(6),dp(4),dp(7));menu.addView(t);}
     private void showHome(){
         cancelVoice();compactAI=false;compactNotice="";reset("home",null,"單擊確認 · 雙擊熄屏 · 長按 AI");
-        row("AI",this::showAI);
+        row("語音提問",this::startVoiceFromHome);
         row("設定",this::showSettings);
         focusFirst();
+    }
+    // Explicit click on the focused home entry uses the established compact listening path.
+    // Never start a microphone from a background activity or external intent.
+    private void startVoiceFromHome(){
+        if(!"home".equals(page)||!active||!hasWindowFocus()||!power().isInteractive()
+           ||getSystemService(android.app.KeyguardManager.class).isKeyguardLocked())return;
+        startAIFromHold();
     }
     private TextView aiStateLabel;private String shownAnswer="";private final List<String> answerPages=new ArrayList<>();private int answerPage=0;
     private VoiceRecorder voiceRecorder;
@@ -280,6 +300,7 @@ public final class HomeActivity extends Activity {
         shownAnswer=AIQueue.answer();showAI();toggleVoice();
     }
     private void refreshAI(){
+        if(completeSlackSubmit())return;
         if(!"ai".equals(page)||aiStateLabel==null)return;
         if(compactAI){
             String state=voiceRecorder!=null&&voiceRecorder.active()?"聆聽中…":AIQueue.hasPending()?"處理中…":!compactNotice.isEmpty()?compactNotice:"長按 AI 提問";
@@ -407,7 +428,15 @@ public final class HomeActivity extends Activity {
             }
             try{StockPhotoSyncService.enable(this);showPhotoMac();}catch(Exception e){footer.setText("啟用未完成");}
         });
-        info("僅上傳啟用後原廠相機新照片；不改原廠相機、不刪除照片。");
+        if(StockPhotoSyncService.enabled(this)){
+            if(StockPhotoSyncService.videoEnabled(this))row("停止影片同步",()->{StockPhotoSyncService.disableVideo(this);showPhotoMac();});
+            else row("啟用影片同步（含最近一段）",()->{
+                try{if(StockPhotoSyncService.enableVideo(this))showPhotoMac();else footer.setText("請先啟用照片同步");}
+                catch(Exception e){footer.setText("影片同步未啟用");}
+            });
+            info("影片：Movies/Camera/ 原廠格式 MP4，包含最近30分鐘內最後一段與後續新影片，最大512 MB。保留原始影音、不轉碼。");
+        }
+        info("只傳啟用後 DCIM/Camera/ 原廠格式的新 JPEG。原廠未記錄作者，同路徑且符合格式的照片亦可能同步；不讀舊相簿、不刪來源。");
         row("返回設定",this::showSettings);focusFirst();
     }
     private void cancelPhotoMacScan(){
@@ -673,8 +702,9 @@ public final class HomeActivity extends Activity {
     }
     private void showSettings(){
         reset("settings","LeeOS 設定","單擊確認 · 雙擊返回");
-        row("切換首頁（Rokid / LeeOS）",this::showHomeSwitch);
+        row("切換首頁",this::showHomeSwitch);
         row("網路",this::showNetwork);
+        row("AI 助理選項",()->{compactAI=false;showAI();});
         row("原廠照片自動上傳",this::showPhotoMac);
         row("快捷交棒："+(handoffEnabled()?"開":"關"),()->{getSharedPreferences("shortcut_handoff",0).edit().putBoolean("enabled",!handoffEnabled()).apply();handoff.cancel();showSettings();});
         android.content.SharedPreferences pref=getSharedPreferences("hud33",0);
@@ -683,10 +713,13 @@ public final class HomeActivity extends Activity {
           if(!live&&(AIQueue.direct()==null||!AIQueue.direct().selected())){footer.setText("請先配對私人 Wi-Fi AI");return;}
           pref.edit().putBoolean("on",!live).apply();if(live){maxLife.cancel();hideMax();stopService(new Intent(this,MaxHudService.class));}else{MaxHudService.start(this);armMax();}showSettings();});
         if(live)row("MAX 休眠喚醒："+(wake?"開":"關"),()->{pref.edit().putBoolean("wake",!wake).apply();if(wake)maxLife.cancel();else armMax();showSettings();});
+        row("熄屏授權",this::requestScreenLock);
         row("顯示亮度",this::showBrightness);
         row("音量",this::showAudio);
         row("裝置資訊",()->{deviceParent="settings";showDevice();});
-        row("熄屏權限（選用）",this::requestScreenLock);
+        row("原廠通知整合："+(StockNotification.enabled(this)?"開":"關"),()->{StockNotification.setEnabled(this,!StockNotification.enabled(this));showSettings();});
+        row("測試原廠通知（合成）",()->{if(StockNotification.test(this))finish();else footer.setText("系統通知不可用");});
+        row("開啟原廠首頁",this::openRokidHome);
         row("返回首頁",this::showHome);focusFirst();
     }
     private void openAndroidSetting(String action){
@@ -725,14 +758,19 @@ public final class HomeActivity extends Activity {
     }
     private ComponentName admin(){return new ComponentName(this,ScreenLockAdmin.class);}
     private void requestScreenLock(){
-        DevicePolicyManager d=(DevicePolicyManager)getSystemService(DEVICE_POLICY_SERVICE);
-        if(d!=null && d.isAdminActive(admin())){footer.setText("熄屏權限已啟用");return;}
+        if(LockActionService.ready()){footer.setText("熄屏權限已啟用");return;}
         try{
-            Intent i=new Intent(DevicePolicyManager.ACTION_ADD_DEVICE_ADMIN);
-            i.putExtra(DevicePolicyManager.EXTRA_DEVICE_ADMIN,admin());
-            i.putExtra(DevicePolicyManager.EXTRA_ADD_EXPLANATION,"僅允許 LeeOS 在首頁雙擊時鎖定及熄屏。");
-            startActivity(i);
-        }catch(ActivityNotFoundException | SecurityException ex){footer.setText("此系統不提供熄屏授權。");}
+            startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS));
+        }catch(ActivityNotFoundException | SecurityException ex){footer.setText("此系統不提供熄屏授權");}
+    }
+    // Explicit foreground double tap only. No app launched or device policy set silently.
+    private void sleepHome(){
+        if(!active||!hasWindowFocus()||!"home".equals(page)||!power().isInteractive())return;
+        if(!LockActionService.ready()){requestScreenLock();return;}
+        getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        boolean accepted=LockActionService.lockFromExplicitHomeGesture();
+        android.util.Log.i("LeeOSSleep","systemLockAccepted="+accepted);
+        if(!accepted)footer.setText("原廠不支援此熄屏動作");
     }
     private void backOrSleep(){
         if("photoMacScan".equals(page)||"photoMacConfirm".equals(page)){cancelPhotoMacScan();showPhotoMac();return;}
@@ -748,11 +786,7 @@ public final class HomeActivity extends Activity {
         if("bluetooth".equals(page)&&"settings".equals(bluetoothParent)){showSettings();return;}
         if("homeSwitch".equals(page)||"brightness".equals(page)||"network".equals(page)||("device".equals(page)&&"settings".equals(deviceParent))){showSettings();return;}
         if(!"home".equals(page)){showHome();return;}
-        DevicePolicyManager d=(DevicePolicyManager)getSystemService(DEVICE_POLICY_SERVICE);
-        try{
-            if(d!=null && d.isAdminActive(admin())){d.lockNow();return;}
-        }catch(SecurityException ex){footer.setText("熄屏授權已失效。");return;}
-        footer.setText("請先至 LeeOS 設定啟用熄屏權限");
+        sleepHome();
     }
     private void cancelTap(){ui.removeCallbacks(confirmTap);pendingView=null;tap.cancel();}
     private String battery(){
@@ -838,7 +872,7 @@ public final class HomeActivity extends Activity {
         return super.dispatchTouchEvent(e);
     }
     @Override public void onBackPressed(){hideMax();cancelTap();if(tap.back(SystemClock.uptimeMillis()))backOrSleep();}
-    @Override protected void onNewIntent(Intent i){super.onNewIntent(i);if(Intent.ACTION_MAIN.equals(i.getAction())&&i.hasCategory(Intent.CATEGORY_HOME))showHome();}
+    @Override protected void onNewIntent(Intent i){super.onNewIntent(i);setIntent(i);if(StockShortcut.isOpen(i))showAI();}
     private void immerse(){getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_FULLSCREEN|View.SYSTEM_UI_FLAG_HIDE_NAVIGATION|View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY);}
     @Override protected void onResume(){super.onResume();active=true;MaxHudService.current=new java.lang.ref.WeakReference<>(this);maxLife.resumed();maxLife.windowFocus(hasWindowFocus());armMax();MaxHudService.start(this);StockPhotoSyncService.startIfEnabled(this);immerse();if(("wifiQrScan".equals(page)&&wifiQrScanner==null)||("wifiQrConfirm".equals(page)&&wifiQrPending==null))showNetwork();ui.removeCallbacks(ticker);ticker.run();tryShortcutReturn();}
     @Override protected void onPause(){if(shortcutHadFocus&&handoffEnabled()&&"home".equals(page)&&power().isInteractive())handoff.lost(SystemClock.elapsedRealtime());maxLife.paused(power().isInteractive(),SystemClock.elapsedRealtime());hideMax();active=false;cancelWifiQr();cancelPhotoMacScan();cancelVoice();cancelTap();if(photo!=null)photo.cancel();ui.removeCallbacks(ticker);super.onPause();}

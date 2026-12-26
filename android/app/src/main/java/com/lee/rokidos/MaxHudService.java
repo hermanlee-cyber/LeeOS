@@ -18,8 +18,13 @@ public final class MaxHudService extends Service {
   if(alive)return START_STICKY;
   getSystemService(NotificationManager.class).createNotificationChannel(new NotificationChannel("maxhud33","MAX 回覆",NotificationManager.IMPORTANCE_LOW));
   startForeground(338,new Notification.Builder(this,"maxhud33").setSmallIcon(android.R.drawable.stat_notify_chat).setContentTitle("LeeOS · MAX 通知接收中").setOngoing(true).build());
-  AIQueue.configure(this);alive=true;thread=new HandlerThread("MaxHUD");thread.start();worker=new Handler(thread.getLooper());worker.post(this::poll);return START_STICKY;
+  AIQueue.configure(this);alive=true;thread=new HandlerThread("MaxHUD");thread.start();worker=new Handler(thread.getLooper());worker.post(this::poll);ui.post(drainTicker);return START_STICKY;
  }
+ private final Runnable drainTicker=new Runnable(){public void run(){
+  if(!alive||!enabled(MaxHudService.this))return;
+  HomeActivity a=current.get();if(a==null||!a.stockUiActive())StockNotification.drain(MaxHudService.this,inbox);
+  ui.postDelayed(this,1000);
+ }};
  private String cursor;
  private void poll(){
   if(!alive||!enabled(this))return;int delay=4500;
@@ -27,16 +32,21 @@ public final class MaxHudService extends Service {
    DirectAIClient d=AIQueue.direct();if(d==null||!d.selected())throw new java.io.IOException();
    if(cursor==null){JSONObject sub=d.hud("subscribe",new JSONObject());cursor=sub.getString("cursor");
     if(inbox==null)inbox=new MaxHudReceiver(new AndroidMaxHudCheckpoint(this),"max-local",sub.getLong("ack_seq"));}
-   JSONArray batch=d.hud("events",new JSONObject().put("cursor",cursor).put("limit",1)).getJSONArray("events");
+   status="已連線";
+   JSONArray batch=d.hud("wait",new JSONObject().put("cursor",cursor).put("limit",1)).getJSONArray("events");
+   if(!alive||!enabled(this))return;
+   if(d.hudUsesWait())delay=100;
    if(batch.length()>0&&alive&&enabled(this)){
     JSONObject x=batch.getJSONObject(0);MaxHudReceiver.Event e=new MaxHudReceiver.Event(false,x.getString("conversation_id"),x.getString("event_id"),x.getLong("seq"),x.getString("cursor"),x.getLong("created_ms"),x.getString("text"));
     MaxHudReceiver.Receipt rc=inbox.receive(e,System.currentTimeMillis());
     if(rc!=MaxHudReceiver.Receipt.COMMITTED_ACK&&rc!=MaxHudReceiver.Receipt.DUPLICATE_ACK&&rc!=MaxHudReceiver.Receipt.STALE_ACK)throw new java.io.IOException();
     if(rc==MaxHudReceiver.Receipt.COMMITTED_ACK)ui.post(()->{HomeActivity a=current.get();if(alive&&a!=null)a.maxArrival();});
     cursor=d.hud("ack",new JSONObject().put("seq",e.seq).put("event_id",e.eventId).put("cursor",e.cursor)).getString("cursor");delay=500;
-   }status="已連線";
+   }
+   ui.post(()->{HomeActivity a=current.get();if(alive&&(a==null||!a.stockUiActive()))StockNotification.drain(this,inbox);});
+   status="已連線";
   }catch(Exception e){status="等待私人中繼";cursor=null;delay=12000;}
   if(alive)worker.postDelayed(this::poll,delay);
  }
- public void onDestroy(){alive=false;ui.removeCallbacksAndMessages(null);if(thread!=null)thread.quitSafely();stopForeground(true);super.onDestroy();}
+ public void onDestroy(){StockNotification.clear(this);alive=false;ui.removeCallbacksAndMessages(null);if(thread!=null)thread.quitSafely();stopForeground(true);super.onDestroy();}
 }
